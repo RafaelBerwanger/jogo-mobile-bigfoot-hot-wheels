@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Bigfoot Pisa Fundo</title>
+<meta name="claude:search" content="Jogo 3D de monster truck em português para celular e tablet. A pessoa escolhe um caminhão, uma de quatro pistas (floresta com lama, cânion, neve e estádio noturno) e corre contra rivais, faz manobras por pontos ou passeia livre. Visual realista, com carros para amassar, saltos e mortais. Game de corrida, monster jam, carrinho de brinquedo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<style>
+:root{color-scheme:dark;--blue:#1650a0;--deep:#0a1f42;--gold:#ffc81e;--ink:#f5f8fc;--glass:rgba(8,22,48,.80);--l:max(14px,env(safe-area-inset-left,0px));--r:max(14px,env(safe-area-inset-right,0px));--t:max(12px,env(safe-area-inset-top,0px));--b:max(12px,env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#0a1f42;color:var(--ink);font:600 16px/1.25 "Saira Condensed","Arial Narrow",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+h1,h2{font:400 32px/1.05 "Alfa Slab One",Rockwell,serif;margin:0}
+.scr{position:fixed;inset:0;padding:var(--t) var(--r) var(--b) var(--l)}
+/* menu */
+#menu{display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;background:linear-gradient(180deg,rgba(6,16,36,.62),transparent 24%,transparent 62%,rgba(6,16,36,.7))}
+#menu>*{pointer-events:auto}
+#menu header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}#menu header *{pointer-events:auto}
+#menu h1{font-size:clamp(28px,5.4vw,52px);text-shadow:0 2px 0 #0a2550,0 5px 18px rgba(0,0,0,.45)}
+.ic{width:48px;height:48px;border-radius:12px;background:var(--glass);display:grid;place-items:center}.ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;gap:8px}
+#dock{height:min(46%,238px);display:grid;grid-template-columns:minmax(200px,25%) minmax(0,1fr) minmax(170px,21%);gap:12px;align-items:stretch}
+#car,#go{background:var(--glass);border-radius:14px;padding:12px;overflow:hidden}
+#car .row{align-items:center;justify-content:space-between}#carname{font:400 24px/1 "Alfa Slab One",serif;text-align:center}
+#car .ar{width:44px;height:44px;border-radius:10px;background:var(--blue);display:grid;place-items:center}#car .ar svg{width:22px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#carnote{margin:5px 0 7px;text-align:center;color:#c9d8ee;font-size:15px}
+.st{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;font-size:14px;gap:6px}.st i{height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.st i u{display:block;height:100%;background:var(--gold);border-radius:4px}
+#tapebtn{display:block;width:100%;min-height:36px;margin-top:8px;border-radius:9px;background:rgba(255,255,255,.12);font-size:15px}#tapebtn[aria-pressed=true]{background:#17181a;box-shadow:inset 0 0 0 1.5px #666}
+#tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#tracks button{display:flex;flex-direction:column;text-align:left;border-radius:14px;overflow:hidden;background:var(--glass);padding-bottom:8px;box-shadow:0 0 0 0 var(--gold);transition:box-shadow .15s}
+#tracks .pic{flex:1;min-height:64px;background:#27406b center/cover}#tracks b{font-weight:800;font-size:18px;padding:7px 10px 0}#tracks small{font-size:14px;color:#c9d8ee;padding:0 10px}
+#tracks [aria-pressed=true]{box-shadow:0 0 0 3.5px var(--gold)}
+#go{display:flex;flex-direction:column;gap:7px}#go [data-mode]{min-height:38px;border-radius:9px;background:rgba(255,255,255,.10);font-size:17px}#go [aria-pressed=true]{background:var(--blue);font-weight:800;box-shadow:inset 0 0 0 2px #6fb0ff}
+#best{font-size:14px;color:#c9d8ee;text-align:center;margin:0}
+.cta{min-height:58px;border-radius:12px;background:var(--gold);color:#1b1402;font:400 25px/1 "Alfa Slab One",serif;flex:1}
+.cta:active{transform:scale(.97)}
+.tall #dock{height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tall #tracks{grid-column:1/-1;order:-1}.tall #tracks b{font-size:16px;line-height:1.05}.tall #tracks small{display:none}.tall #carname{font-size:18px}
+@media(max-height:430px){#menu h1{font-size:30px}#car,#go{padding:8px 10px}.st{font-size:13px}#carnote{display:none}#car .row{margin-bottom:8px}#tracks small{display:none!important}#end>div{width:min(660px,100%);grid-template-columns:1.25fr 1fr;gap:4px 16px;padding:14px 16px}#end>div>*{grid-column:2}#endh,#endsub{grid-column:1/-1!important}#table{grid-column:1!important;grid-row:3/span 2}#end .seg{grid-auto-flow:row}#end .btn{min-height:44px;font-size:17px}#tapebtn{margin-top:5px;min-height:32px}#go{gap:5px}#go [data-mode]{min-height:29px;font-size:16px}#best{display:none}.cta{min-height:44px}#dock{height:min(48%,186px)}#tracks .pic{min-height:52px}#tracks small{line-height:1.1}#tracks b{font-size:16px}#car .ar{height:36px}}
+@media(max-width:480px){#tracks{grid-template-columns:repeat(2,minmax(0,1fr))}#tracks .pic{min-height:50px}#tracks button{min-height:80px}}
+/* corrida */
+#hud{pointer-events:none}#hud .tap{pointer-events:auto}
+#info{position:absolute;left:var(--l);top:var(--t);display:flex;gap:18px;text-shadow:0 1px 6px rgba(0,0,0,.75);align-items:flex-end}#info div{line-height:1}#info small{display:block;font-size:14px;color:#e2ebf7;margin-bottom:2px}#info span{font-weight:800;font-size:28px;font-variant-numeric:tabular-nums}#pos{font:400 44px/1 "Alfa Slab One",serif!important;color:var(--gold)}
+#tools{position:absolute;right:var(--r);top:var(--t);display:flex;gap:8px}
+#mapbox{position:absolute;right:var(--r);top:calc(var(--t) + 56px)}#map{width:clamp(92px,15vw,150px);display:block;filter:drop-shadow(0 1px 5px rgba(0,0,0,.6))}
+#toast{position:absolute;left:0;right:0;top:19%;text-align:center;font:400 clamp(21px,3.4vw,32px)/1.1 "Alfa Slab One",serif;text-shadow:0 2px 0 #0a2550,0 4px 14px rgba(0,0,0,.6);animation:pop .3s}#toast.big{color:var(--gold);font-size:clamp(32px,6vw,58px)}
+@keyframes pop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.1)}100%{transform:none;opacity:1}}
+#big{position:absolute;inset:0;display:grid;place-items:center;font:400 clamp(90px,20vw,190px)/1 "Alfa Slab One",serif;color:var(--gold);text-shadow:0 5px 0 #0a2550,0 10px 40px rgba(0,0,0,.5)}
+#gauge{position:absolute;left:50%;bottom:var(--b);transform:translateX(-50%);width:132px;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.8)}#dial{position:relative;height:66px;overflow:hidden}#dial svg{width:132px;display:block}#needle{position:absolute;left:64px;top:12px;width:4px;height:54px;background:linear-gradient(#ff3b20 62%,transparent 0);transform-origin:50% 100%;border-radius:2px}
+#gauge b{font-size:34px;font-weight:800;line-height:.9;font-variant-numeric:tabular-nums}#gauge small{font-size:14px}#tbar{height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden;margin-top:4px}#tb{height:100%;background:linear-gradient(90deg,#ff7a18,#ffd21a)}
+#pads{position:absolute;left:0;right:0;bottom:0;top:42%;pointer-events:auto;touch-action:none}
+#pads [data-k]{position:absolute;border-radius:50%;display:grid;place-items:center;background:rgba(10,24,50,.42);box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.55);--s:clamp(74px,18vmin,118px);width:var(--s);height:var(--s);font-size:15px}
+#pads svg{width:46%;fill:#fff}#pads .on{background:rgba(255,200,30,.72);box-shadow:inset 0 0 0 3px #fff}
+#pads [data-k=left]{left:calc(var(--l) + 4px);bottom:calc(var(--b) + 10px)}#pads [data-k=right]{left:calc(var(--l) + 18px + clamp(74px,18vmin,118px));bottom:calc(var(--b) + 10px)}
+#pads [data-k=gas]{right:calc(var(--r) + 4px);bottom:calc(var(--b) + 10px);--s:clamp(86px,21vmin,136px)}#pads [data-k=brake]{right:calc(var(--r) + 18px + clamp(86px,21vmin,136px));bottom:calc(var(--b) + 6px);--s:clamp(68px,16vmin,104px)}
+#pads [data-k=turbo]{right:calc(var(--r) + 14px);bottom:calc(var(--b) + 24px + clamp(86px,21vmin,136px));--s:clamp(66px,15vmin,98px);background:rgba(200,60,10,.5)}
+@media(hover:hover) and (pointer:fine){#pads{opacity:.35}}
+.tall #gauge{bottom:calc(var(--b) + 190px)}.tall #mapbox{top:calc(var(--t) + 56px)}.tall #info{top:calc(var(--t) + 54px)}
+/* janelas */
+.box{background:rgba(6,16,36,.55);display:grid;place-items:center}.box>div{background:var(--deep);border-radius:18px;padding:20px;width:min(440px,100%);max-height:100%;overflow:auto;display:grid;gap:10px;touch-action:pan-y}
+.btn{min-height:48px;border-radius:11px;background:var(--blue);font-weight:800;font-size:19px;padding:0 14px}.btn.alt{background:rgba(255,255,255,.13)}
+#end{align-items:end;background:linear-gradient(transparent 30%,rgba(6,16,36,.8));pointer-events:none}#end>div{pointer-events:auto}#end h2{font-size:34px;color:var(--gold)}#endsub{margin:0;font-size:19px}
+#table{list-style:none;margin:0;padding:0}#table li{display:grid;grid-template-columns:40px 1fr auto;padding:5px 8px;border-radius:8px;font-size:18px}#table i{font-style:normal;font-variant-numeric:tabular-nums}#table .me{background:var(--blue)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.seg button{min-height:44px;border-radius:9px;background:rgba(255,255,255,.12)}.seg [aria-pressed=true],.tog[aria-pressed=true]{background:var(--blue);box-shadow:inset 0 0 0 2px #6fb0ff}.tog{min-height:44px;min-width:112px;border-radius:9px;background:rgba(255,255,255,.12)}
+.ln{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}.ln small{display:block;font-size:14px;color:#c9d8ee}#opts p{margin:4px 0 0}
+#opts{z-index:5}
+/* carregando */
+#load{display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;background:radial-gradient(120% 90% at 50% 110%,#2a6cc4,#123f86 45%,#0a1f42);z-index:9}#load h1{font-size:clamp(34px,8vw,64px)}#loadname{font-size:22px;font-weight:800}#loadmsg{margin:0;max-width:34ch;color:#d6e4f8}#bar{width:min(300px,70vw);height:12px;border-radius:7px;background:rgba(0,0,0,.35);overflow:hidden}#fill{height:100%;width:2%;background:var(--gold);transition:width .3s}
+@media(prefers-reduced-motion:reduce){#toast{animation:none}}
+</style></head>
+<body data-state="load">
+<canvas id="view" aria-label="Jogo em 3D"></canvas>
+<section id="menu" class="scr" hidden>
+ <header><h1>Bigfoot<br>Pisa Fundo</h1><div class="row"><button class="ic" id="fullbtn" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="ic" id="optbtn" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div></header>
+ <div id="dock">
+  <div id="car"><div class="row"><button class="ar" id="prev" aria-label="Carrinho anterior"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div id="carname"></div><button class="ar" id="next" aria-label="Próximo carrinho"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>
+   <p id="carnote"></p><div class="st">Força<i><u id="s-power"></u></i></div><div class="st">Aderência<i><u id="s-grip"></u></i></div><div class="st">Salto<i><u id="s-jump"></u></i></div><button id="tapebtn">Fita isolante do conserto</button></div>
+  <div id="tracks"></div>
+  <div id="go"><button data-mode="race">Corrida</button><button data-mode="show">Show de manobras</button><button data-mode="free">Passeio livre</button><p id="best"></p><button class="cta" id="play">Jogar</button></div>
+ </div>
+</section>
+<section id="hud" class="scr" hidden>
+ <div id="info"><div><small>Posição</small><span id="pos">1º</span></div><div><small>Pontos</small><span id="pts">0</span></div><div><small>Volta</small><span id="lap">1</span></div><div><small>Tempo</small><span id="time">0:00,0</span></div></div>
+ <div id="mapbox"><canvas id="map" width="300" height="300" aria-label="Mapa da pista"></canvas></div>
+ <div id="big" aria-live="polite"></div><div id="toast" hidden></div>
+ <div id="gauge"><div id="dial"><svg viewBox="0 0 132 132"><path d="M20.5 92A53 53 0 1 1 111.500 92" fill="none" stroke="rgba(8,18,38,.55)" stroke-width="12"/><path d="M20.5 92A53 53 0 1 1 111.500 92" fill="none" stroke="#fff" stroke-width="8" stroke-dasharray="2 14.600"/></svg><div id="needle"></div></div><b id="spd">0</b> <small>km/h</small><div id="tbar" aria-label="Turbo"><div id="tb"></div></div></div>
+ <div id="pads"><div data-k="left"><svg viewBox="0 0 24 24"><path d="M16 3v18L4 12z"/></svg></div><div data-k="right"><svg viewBox="0 0 24 24"><path d="M8 3v18l12-9z"/></svg></div><div data-k="brake">Freio</div><div data-k="gas"><svg viewBox="0 0 24 24"><path d="M12 3l9 11h-5.500v7h-7v-7H3z"/></svg></div><div data-k="turbo">Turbo</div></div>
+ <div id="tools"><button class="ic tap" id="hornbtn" aria-label="Buzina"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l7 5V5l-7 5zM18.500 9a4 4 0 0 1 0 6"/></svg></button><button class="ic tap" id="cambtn" aria-label="Trocar câmera"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4"/></svg></button><button class="ic tap" id="resetbtn" aria-label="Voltar para a pista"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M7 3v4h4"/></svg></button><button class="ic tap" id="pausebtn" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+</section>
+<section id="pause" class="scr box" hidden><div><h2>Pausa</h2><button class="btn" id="resume">Continuar</button><button class="btn alt" id="restart">Começar de novo</button><button class="btn alt" id="optbtn2">Ajustes</button><button class="btn alt" id="quit">Sair para o menu</button></div></section>
+<section id="end" class="scr box" hidden><div><h2 id="endh"></h2><p id="endsub"></p><ol id="table"></ol><button class="btn" id="again">Jogar de novo</button><div class="seg"><button class="btn alt" id="nexttrack">Próxima pista</button><button class="btn alt" id="endmenu">Menu</button></div></div></section>
+<section id="opts" class="scr box" hidden><div><h2>Ajustes</h2>
+ <div class="ln"><span>Ajuda para pequenos<small>Acelera e faz as curvas sozinho</small></span><button class="tog" id="help"></button></div><div class="ln"><span>Som</span><button class="tog" id="sound"></button></div>
+ <p>Rivais</p><div class="seg"><button data-level="0">Fáceis</button><button data-level="1">Médios</button><button data-level="2">Difíceis</button></div>
+ <p>Gráficos</p><div class="seg"><button data-gfx="auto">Automático</button><button data-gfx="ultra">Ultra</button><button data-gfx="medio">Médio</button><button data-gfx="leve">Leve</button></div><button class="btn" id="optclose">Pronto</button></div></section>
+<section id="load" class="scr"><h1>Bigfoot<br>Pisa Fundo</h1><div id="loadname"></div><p id="loadmsg">Ligando os motores…</p><div id="bar"><div id="fill"></div></div></section>
+<script type="module" src="js/main.js"></script>
+</body></html>

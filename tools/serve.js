@@ -1,0 +1,2 @@
+const http=require('http'),fs=require('fs');const G=require('path').join(__dirname,'..','game');const mt={js:'text/javascript',html:'text/html',json:'application/json',jpg:'image/jpeg',png:'image/png',webp:'image/webp'};
+http.createServer((q,r)=>{let u=q.url.split('?')[0];if(u=='/')u='/index.html';fs.readFile(G+u,(e,d)=>{r.writeHead(e?404:200,{'content-type':mt[u.split('.').pop()]||'application/octet-stream'});r.end(d)})}).listen(8200);

@@ -1,0 +1,24 @@
+<!DOCTYPE html><script type="importmap">{"imports":{"three":"/nm/three/build/three.module.js"}}</script><body><script type="module">
+import * as T from 'three'; import * as EZ from '/ez/build/ez-tree.es.js';
+const defs={
+ pineA:['Pine Medium',o=>{o.branch.children[0]=46;o.branch.sections={0:8,1:3,2:2,3:1};o.branch.segments={0:7,1:3,2:3,3:3};o.leaves.count=9;o.leaves.size=5.4;o.branch.length[1]=20;o.branch.angle[1]=106;}],
+ pineB:['Pine Medium',o=>{o.seed=777;o.branch.children[0]=52;o.branch.length[0]=64;o.branch.length[1]=19;o.branch.sections={0:9,1:3,2:2,3:1};o.branch.segments={0:7,1:3,2:3,3:3};o.leaves.count=8;o.leaves.size=5.6;o.branch.start[1]=.18;}],
+ oakA:['Oak Medium',o=>{o.leaves.count=8;o.leaves.size=4.6;o.branch.sections={0:7,1:4,2:2,3:1};}],
+ aspenA:['Aspen Medium',o=>{o.leaves.count=Math.max(3,Math.round(o.leaves.count*.6));o.leaves.size*=1.5;o.branch.sections={0:8,1:3,2:2,3:1};}],
+};
+const R=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});R.setClearColor(0,0);R.setSize(512,768);document.body.append(R.domElement);
+const out={};
+await new Promise(r=>setTimeout(r,1500));
+for(const k in defs){const t=new EZ.Tree();t.loadPreset(defs[k][0]);defs[k][1](t.options);t.generate();
+ await new Promise(r=>setTimeout(r,300));
+ const g=m=>{const G=m.geometry,b=a=>Array.from(a.array);return{p:b(G.attributes.position),n:b(G.attributes.normal),u:b(G.attributes.uv),i:b(G.index)}};
+ const B=g(t.branchesMesh),L=g(t.leavesMesh);
+ const box=new T.Box3().setFromObject(t),c=box.getCenter(new T.Vector3()),s=box.getSize(new T.Vector3());
+ const hw=Math.max(s.x,s.z)/2*1.02,h=box.max.y*1.01;const cam=new T.OrthographicCamera(-hw,hw,h,0,-200,200);
+ const sc=new T.Scene();sc.add(t);sc.add(new T.HemisphereLight(0xffffff,0x667755,2.2));const d=new T.DirectionalLight(0xffffff,1.6);d.position.set(.3,1,.6);sc.add(d);
+ for(const m of[t.branchesMesh,t.leavesMesh]){m.material.needsUpdate=true}
+ cam.position.set(c.x,0,c.z);cam.position.z+=0;cam.updateMatrixWorld();R.render(sc,cam);
+ out[k]={B,L,h,hw,cx:c.x,cz:c.z,img:R.domElement.toDataURL('image/png'),bt:t.options.bark.type,lt:t.options.leaves.type,tris:[B.i.length/3,L.i.length/3],size:s.toArray()};
+}
+window.OUT=out;
+</script>

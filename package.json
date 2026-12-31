@@ -1,0 +1,21 @@
+{
+  "name": "bigfoot",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/alfa-slab-one": "^6.0.2",
+    "@fontsource/kaushan-script": "^6.0.0",
+    "@fontsource/pirata-one": "^6.0.0",
+    "@fontsource/saira-condensed": "^6.0.1",
+    "cannon-es": "^0.20.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
