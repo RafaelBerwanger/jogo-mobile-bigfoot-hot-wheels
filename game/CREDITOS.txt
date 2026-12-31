@@ -1,3 +1,3 @@
-three.js (MIT). Céus e solos: Poly Haven e ambientCG (CC0). Árvores e folhas: EZ-Tree, de Dan Greenheck (MIT).
+three.js (MIT). Avenida Molhada: céu, asfalto, prédios, lojas e placas desenhados por código neste projeto. Céus e solos: Poly Haven e ambientCG (CC0). Árvores e folhas: EZ-Tree, de Dan Greenheck (MIT).
 Fontes: Alfa Slab One, Pirata One, Kaushan Script, Saira Condensed (SIL OFL).
 Bigfoot, Hot Wheels e Firestone são marcas dos seus donos; aparecem aqui como homenagem ao brinquedo da família.

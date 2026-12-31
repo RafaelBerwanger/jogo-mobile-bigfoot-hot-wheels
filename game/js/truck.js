@@ -150,11 +150,11 @@ export function buildTruck(spec,dustColor=[.3,.22,.15]){
   const G=shared.bodies[spec.body]??=buildBody(spec),U={d:{value:0}},root=new T.Group();
   const side=canvasTex(2048,1024,(x,W,H)=>{x.fillStyle=spec.color;x.fillRect(0,0,W,H);x.save();x.beginPath();x.rect(0,0,W,H/2);x.clip();sideArt(x,W,H/2,spec,1);x.restore();x.save();x.translate(0,H/2);x.beginPath();x.rect(0,0,W,H/2);x.clip();sideArt(x,W,H/2,spec,-1);x.restore()});
   const top=canvasTex(1024,1024,(x,W,H)=>{x.fillStyle=spec.color;x.fillRect(0,0,W,H);topArt(x,W,H,spec);x.fillStyle=spec.color;x.fillRect(0,H-20,20,20)});
-  const pm=o=>dirty(new T.MeshPhysicalMaterial({metalness:.42,roughness:.36,clearcoat:1,clearcoatRoughness:.07,side:T.DoubleSide,...o}),U,dustColor);
+  const pm=o=>dirty(new T.MeshPhysicalMaterial({metalness:.55,roughness:.32,clearcoat:1,clearcoatRoughness:.035,side:T.DoubleSide,...o}),U,dustColor);
   const dk=o=>dirty(new T.MeshStandardMaterial({color:'#121316',roughness:.62,metalness:.25,...o}),U,dustColor);
   const mats={S:pm({map:side}),P:pm({map:top}),K:dk(),In:dk({color:'#0b0c0e',roughness:.75}),C:dirty(new T.MeshStandardMaterial({color:'#e8ebee',metalness:1,roughness:.13}),{d:{get value(){return U.d.value*.5}}},dustColor),
     GL:new T.MeshPhysicalMaterial({color:'#1a2228',metalness:0,roughness:.05,transparent:true,opacity:.42,side:T.DoubleSide,envMapIntensity:1.6,depthWrite:false}),
-    L:new T.MeshStandardMaterial({color:'#f4f1e2',roughness:.12,metalness:.1,emissive:'#fff2cc',emissiveIntensity:.35}),Rd:new T.MeshStandardMaterial({color:'#a30f12',roughness:.2,emissive:'#ff1408',emissiveIntensity:.25})};
+    L:new T.MeshStandardMaterial({color:'#f4f1e2',roughness:.12,metalness:.1,emissive:'#fff2cc',emissiveIntensity:2.2}),Rd:new T.MeshStandardMaterial({color:'#a30f12',roughness:.2,emissive:'#ff1408',emissiveIntensity:.25})};
   const body=new T.Group();for(const k in G){const m=new T.Mesh(G[k],mats[k]);m.castShadow=k!=='GL'&&k!=='L'&&k!=='Rd';m.receiveShadow=true;body.add(m)}
   // piloto
   const suit=new T.Mesh(merge([new T.CapsuleGeometry(.17,.3,4,10).translate(-.22,1.0,-.36)]),new T.MeshStandardMaterial({color:spec.mine?'#c8242a':'#30343c',roughness:.8})),hel=new T.Mesh(new T.SphereGeometry(.16,20,16).translate(-.17,1.28,-.36),new T.MeshPhysicalMaterial({color:spec.mine?'#f4f6f8':spec.color,roughness:.25,clearcoat:1})),vis=new T.Mesh(new T.SphereGeometry(.163,20,8,Math.PI-.95,1.9,1.15,.6).translate(-.165,1.28,-.36),new T.MeshStandardMaterial({color:'#08090b',roughness:.08}));body.add(suit,hel,vis);
@@ -169,12 +169,14 @@ export function buildTruck(spec,dustColor=[.3,.22,.15]){
     const am=new T.Mesh(g.done(),mats.K);am.castShadow=true;ag.add(am);ag.position.set(X,-.6,0);root.add(ag);axles.push(ag);
     for(const s of[-1,1]){const k=new T.Group(),sn=new T.Group(),t=new T.Mesh(shared.tire,rub),r=new T.Mesh(shared.rim,rimM);if(s<0)r.rotation.y=Math.PI;t.castShadow=t.receiveShadow=true;r.castShadow=r.receiveShadow=true;sn.add(t,r);k.add(sn);k.position.set(0,0,s*TRACK);ag.add(k);wheels.push({steer:k,spin:sn});
       const q=new T.Mesh(shared.shock,mats.K);q.castShadow=true;root.add(q);shocks.push(q)}}
-  // luz de farol: apenas brilho
+  // Brilho de faróis e lanternas (a luz de verdade fica em main.js, só no carro do jogador)
+  const hg=new T.BufferGeometry();hg.setAttribute('position',new T.Float32BufferAttribute([2.72,.455,.755,2.72,.455,-.755,-2.68,.45,.875,-2.68,.45,-.875],3));hg.setAttribute('d',new T.Float32BufferAttribute([1,1,-1,-1],1));
+  const halo=new T.Points(hg,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{fr:{value:0},h:{value:innerHeight}},vertexShader:'attribute float d;uniform float fr,h;varying vec3 c;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(d,0.,0.));float f=smoothstep(.05,.9,dot(n,normalize(-p.xyz)));c=(d>0.?vec3(1.5,1.35,1.05):vec3(1.3,.07,.03)*(.25+fr))*f;gl_PointSize=min(h*.5,(d>0.?1.5:.95)*h/-p.z);p.xyz+=normalize(-p.xyz)*.35;gl_Position=projectionMatrix*p;}',fragmentShader:'varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*pow(max(0.,1.-r),3.),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));halo.renderOrder=6;root.add(halo);
   return {root,body,wheels,axles,shocks,tape,dirt:U.d,mats,
     pose(t){ // t: física
       root.position.copy(t.p);root.quaternion.copy(t.q);root.translateY(.32);
       for(let a=0;a<2;a++){const l=t.w[a*2],r=t.w[a*2+1],yl=-l.L+t.anchorY-.32,yr=-r.L+t.anchorY-.32,ag=axles[a];ag.position.y=(yl+yr)/2;ag.rotation.x=-Math.atan2(yr-yl,2*TRACK);
         [l,r].forEach((w,s)=>{const W=wheels[a*2+s];W.steer.rotation.y=-w.steer;W.spin.rotation.z=-w.rot;const k=shocks[a*2+s],y=lerp(ag.position.y,s?yr:yl,.6)+.05;k.position.set(ag.position.x,y,(s?1:-1)*.72);k.scale.y=Math.max(.15,.10-y)})}
-      mats.Rd.emissiveIntensity=t.braking?4:.25},
-    dispose(){side.dispose();top.dispose();for(const k in mats)mats[k].dispose();rub.dispose();rimM.dispose()}};
+      mats.Rd.emissiveIntensity=t.braking?5:.5;halo.material.uniforms.fr.value=t.braking?1.2:0;halo.material.uniforms.h.value=innerHeight*Math.min(2,devicePixelRatio||1)*.75},
+    dispose(){const fica=new Set([shared.tire,shared.rim,shared.shock,shared.tape,...Object.values(G)]);root.traverse(o=>{if(o.geometry&&!fica.has(o.geometry))o.geometry.dispose()});halo.material.dispose();side.dispose();top.dispose();for(const k in mats)mats[k].dispose();rub.dispose();rimM.dispose()}};
 }

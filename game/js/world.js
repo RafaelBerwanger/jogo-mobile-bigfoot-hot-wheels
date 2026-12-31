@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {ceuProcedural,domoCeu,montarCidade} from './cidade.js';
+import {grama,concreto} from './procedural.js';
 import {clamp,lerp,smooth,rng,noise2,tex,bytes,image,canvasTex,noiseTex,merge,disposeTree} from './util.js';
 
 export const SIZE=400,N=512,CELL=SIZE/N,W1=N+1;
@@ -30,12 +32,12 @@ export class World{
     this.noise=noise2(def.seed);
     await step(.12,()=>this.makeTrack());
     await step(.3,()=>this.makeHeights());
-    await step(.42,async()=>{this.envRT=await loadEnv(this.renderer,def);scene.environment=this.envRT.texture;scene.environmentIntensity=def.env;
-      scene.fog=new T.FogExp2(def.fog[0],def.fog[1]);await this.makeSky();this.makeLights()});
+    await step(.42,async()=>{this.direcaoSol();if(def.cidade){this.ceuRT=ceuProcedural(this.renderer,this.sunDir);const pm=new T.PMREMGenerator(this.renderer);this.envRT=pm.fromEquirectangular(this.ceuRT.texture);pm.dispose()}else this.envRT=await loadEnv(this.renderer,def);scene.environment=this.envRT.texture;scene.environmentIntensity=def.env;
+      scene.fog=new T.FogExp2(def.fog[0],def.fog[1]);if(def.cidade)scene.add(this.domo=domoCeu(this.ceuRT,def));else await this.makeSky();this.makeLights()});
     await step(.62,()=>this.makeTerrain());
-    await step(.7,()=>this.makeCrushCars());
+    await step(.7,()=>{this.makeCrushCars();if(def.cidade)montarCidade(this)});
     await step(.85,async()=>{if(def.trees.n)await this.makeTrees();if(def.rocks)await this.makeRocks();if(def.grass.n)this.makeGrass()});
-    await step(.95,()=>{if(def.arena)this.makeStadium();this.makeDecor();this.makeProps()});
+    await step(.95,()=>{if(def.arena)this.makeStadium();this.makeDecor();this.makeProps();if(def.cidade)this.refletirCena()});
   }
 
   // ── Traçado ────────────────────────────────────────────────
@@ -60,7 +62,7 @@ export class World{
   featAt(s){for(const f of this.features){let d=s-f.s0;if(d<0)d+=this.len;if(d<f.len)return f.prof(d)}return 0}
   base(x,z){
     const d=this.def,r=d.relief,n=this.noise,R=Math.hypot(x,z);
-    if(d.arena)return n(x*.09,z*.09)*.12;
+    if(d.cidade)return 0;if(d.arena)return n(x*.09,z*.09)*.12;
     let h=n.fbm(x*r.f,z*r.f,4)*r.a*2;
     const m=smooth(150,620,R);
     if(r.mesa){const q=n.fbm(x*.0062+9,z*.0062,4),t=smooth(.10,.2,q)*13+smooth(.3,.38,q)*16;h=h*.6+t;if(m>0){const v=n.fbm(x*.0035,z*.0035+4,4);h+=(smooth(-.05,.06,v)*.5+smooth(.14,.22,v)*.5)*r.mount*smooth(165,330,R)+m*20}}
@@ -73,15 +75,15 @@ export class World{
     for(let k=0;k<M;k++){const p=S[k],ci=Math.round((p.x+HALF)/CELL),cj=Math.round((p.z+HALF)/CELL);
       for(let j=Math.max(0,cj-rc);j<=Math.min(N,cj+rc);j++)for(let i=Math.max(0,ci-rc);i<=Math.min(N,ci+rc);i++){
         const dx=i*CELL-HALF-p.x,dz=j*CELL-HALF-p.z,d2=dx*dx+dz*dz,o=j*W1+i;if(d2<Ds[o]*Ds[o]){Ds[o]=Math.sqrt(d2);SI[o]=k}}}
-    const berm=def.arena?.25:.55;
+    const plano=def.cidade?0:1,berm=def.arena?.25:.55*plano;
     for(let j=0;j<W1;j++)for(let i=0;i<W1;i++){const o=j*W1+i,x=i*CELL-HALF,z=j*CELL-HALF;let h=this.base(x,z);const k=SI[o];
       if(k>=0){const p=S[k],dx=x-p.x,dz=z-p.z,along=dx*p.tx+dz*p.tz,lat=-dx*p.tz+dz*p.tx; // lat + = direita
         D[o]=lat;const a=Math.abs(lat),s=k*this.ds+along,q=along>0?S[(k+1)%M]:S[(k+M-1)%M],t=Math.min(1,Math.abs(along)/this.ds);
-        let y=lerp(p.y,q.y,t);const kk=lerp(p.k,q.k,t),bank=clamp(-kk*5.5,-.16,.16);
+        let y=lerp(p.y,q.y,t);const kk=lerp(p.k,q.k,t),bank=clamp(-kk*5.5,-.16,.16)*plano;
         y+=bank*clamp(lat,-hw,hw);
         y+=this.featAt(((s%this.len)+this.len)%this.len)*(1-smooth(hw*.74,hw*.74+2.2,a));
         y+=berm*Math.exp(-((a-hw-1.4)**2)/2.2)*(.6+.6*this.noise(x*.2,z*.2));
-        y+=this.noise(x*.35,z*.35)*.05;
+        y+=this.noise(x*.35,z*.35)*.05*plano;
         h=lerp(h,y,1-smooth(hw+2,hw+19,a))}
       H[o]=h}
     if(def.show)for(const w of def.show){const f=this.feature(w,0);f.show=w;this.features.push(f);const c=Math.cos(w.yaw),s=Math.sin(w.yaw);
@@ -113,25 +115,30 @@ export class World{
       }`});
     const s=new T.Mesh(new T.SphereGeometry(10,48,32),m);s.frustumCulled=false;s.renderOrder=-10;this.scene.add(s);
   }
-  makeLights(){
+  // Reflexos do carro: cubemap tirado da própria cena já pronta, no meio da rua
+  refletirCena(){const pm=new T.PMREMGenerator(this.renderer),s=this.S[Math.round(this.M*.02)],l=this.espelho.liga;l.value=0;const rt=pm.fromScene(this.scene,0,.3,900,{position:new T.Vector3(s.x,2.6,s.z)});l.value=1;pm.dispose();this.envRT.dispose();this.envRT=rt;this.scene.environment=rt.texture}
+  direcaoSol(){
     const d=this.def,v=new T.Vector3(...(d.sun.dir||SUN[d.sky])).normalize();
     if(d.sun.el){const a=Math.atan2(v.z,v.x),e=d.sun.el*Math.PI/180;v.set(Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e))}
-    this.sunDir=v;const L=this.sun=new T.DirectionalLight(d.sun.c,d.sun.i);L.castShadow=true;const s=this.q.shadow;L.shadow.mapSize.set(s,s);
-    const c=L.shadow.camera,r=this.shadowR=26;c.left=c.bottom=-r;c.right=c.top=r;c.near=1;c.far=190;L.shadow.bias=-.0004;L.shadow.normalBias=.05;L.shadow.radius=2.5;
+    this.sunDir=v}
+  makeLights(){
+    const d=this.def,L=this.sun=new T.DirectionalLight(d.sun.c,d.sun.i);L.castShadow=true;const s=this.q.shadow;L.shadow.mapSize.set(s,s);
+    const c=L.shadow.camera,r=this.shadowR=d.sombra?.r||30,dl=this.sombraD=d.sombra?.d||95;this.sombraF=d.sombra?.f||16;c.left=c.bottom=-r;c.right=c.top=r;c.near=1;c.far=dl*2;L.shadow.bias=-.0004;L.shadow.normalBias=d.cidade?.11:.05;L.shadow.radius=2.5;
     this.scene.add(L,L.target);
     if(d.arena){for(const[x,z,i]of[[-.6,-.5,1.1],[.5,-.7,.8]]){const f=new T.DirectionalLight('#dfe8ff',i);f.position.set(x*100,70,z*100);this.scene.add(f)}}
   }
   follow(p,fx,fz){ // sombra acompanha o carro, encaixada no grid do mapa
-    const r=this.shadowR,t=2*r/this.q.shadow,L=this.sun,c=new T.Vector3(p.x+fx*13,p.y,p.z+fz*13);
+    const r=this.shadowR,t=2*r/this.q.shadow,L=this.sun,c=new T.Vector3(p.x+fx*this.sombraF,p.y,p.z+fz*this.sombraF);
     const m=new T.Matrix4().lookAt(this.sunDir,new T.Vector3(),new T.Vector3(0,1,0)),mi=m.clone().invert();c.applyMatrix4(mi);c.x=Math.round(c.x/t)*t;c.y=Math.round(c.y/t)*t;c.applyMatrix4(m);
-    L.target.position.copy(c);L.position.copy(c).addScaledVector(this.sunDir,95);
+    L.target.position.copy(c);L.position.copy(c).addScaledVector(this.sunDir,this.sombraD);
   }
 
   // ── Terreno ────────────────────────────────────────────────
   async makeTerrain(){
     const {def,H,D,hw}=this,[g,t,r]=def.layers;
-    const T6=await Promise.all([tex(g+'_d.jpg'),tex(g+'_n.jpg',{srgb:false}),tex(t+'_d.jpg'),tex(t+'_n.jpg',{srgb:false}),tex(r+'_d.jpg'),tex(r+'_n.jpg',{srgb:false})]);
-    const U=this.terrU={gD:{value:T6[0]},gN:{value:T6[1]},tD:{value:T6[2]},tN:{value:T6[3]},rD:{value:T6[4]},rN:{value:T6[5]},nz:{value:noiseTex()},c0:{value:new T.Vector3(...def.tint[0])},c1:{value:new T.Vector3(...def.tint[1])},c2:{value:new T.Vector3(...def.tint[2])},wet:{value:def.wet||0},snow:{value:def.snow||0},strata:{value:def.strata||0},hw:{value:hw},tr:{value:[0,1,2,3].map(()=>new T.Vector4(0,0,0,0))}};
+    if(def.cidade){const a=grama(),b=concreto();this.procT=[...a,...b,...b]}
+    const T6=this.procT||await Promise.all([tex(g+'_d.jpg'),tex(g+'_n.jpg',{srgb:false}),tex(t+'_d.jpg'),tex(t+'_n.jpg',{srgb:false}),tex(r+'_d.jpg'),tex(r+'_n.jpg',{srgb:false})]);
+    const U=this.terrU={gD:{value:T6[0]},gN:{value:T6[1]},tD:{value:T6[2]},tN:{value:T6[3]},rD:{value:T6[4]},rN:{value:T6[5]},nz:{value:noiseTex()},c0:{value:new T.Vector3(...def.tint[0])},c1:{value:new T.Vector3(...def.tint[1])},c2:{value:new T.Vector3(...def.tint[2])},wet:{value:def.wet||0},snow:{value:def.snow||0},strata:{value:def.strata||0},hw:{value:def.cidade?hw+22:hw},tr:{value:[0,1,2,3].map(()=>new T.Vector4(0,0,0,0))}};
     const mat=this.terrMat=new T.MeshStandardMaterial({roughness:1,metalness:0});
     mat.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
       s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 lat;varying float vL;varying float vA;varying vec3 vW;varying vec3 vN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvL=lat.x;vA=lat.y;vW=position;vN=normal;');
@@ -178,7 +185,8 @@ export class World{
       const sk=R*R;const edge=(k,e)=>e===0?k:e===1?C*R+k:e===2?k*R:k*R+C;for(let e=0;e<4;e++)for(let k=0;k<C;k+=st){const a=edge(k,e),b=edge(k+st,e),A=sk+e*R+k,B=A+st;if(e===0||e===3)I.push(a,b,A,b,B,A);else I.push(a,A,b,b,A,B)}return new T.BufferAttribute(new Uint16Array(I),1)};
     this.lod=[mk(1),mk(2),mk(4)];this.chunks=[];const nrm=new T.Vector3(),R=C+1;
     for(let cj=0;cj<N/C;cj++)for(let ci=0;ci<N/C;ci++){const nv=R*R+4*R,p=new Float32Array(nv*3),n=new Float32Array(nv*3),l=new Float32Array(nv*2);let mn=1e9,mx=-1e9;
-      const put=(k,i,j,dy)=>{const o=j*W1+i,x=i*CELL-HALF,z=j*CELL-HALF,y=H[o];p[k*3]=x;p[k*3+1]=y-dy;p[k*3+2]=z;
+      const put=(k,i,j,dy)=>{const o=j*W1+i,x=i*CELL-HALF,z=j*CELL-HALF,y=H[o]-(def.cidade&&Math.abs(D[o])<hw+1.6?.6:0);p[k*3]=x; // na cidade o chão desce sob o asfalto
+        p[k*3+1]=y-dy;p[k*3+2]=z;
         const a=H[j*W1+Math.max(0,i-1)]-H[j*W1+Math.min(N,i+1)],b=H[Math.max(0,j-1)*W1+i]-H[Math.min(N,j+1)*W1+i];nrm.set(a,2*CELL,b).normalize();n[k*3]=nrm.x;n[k*3+1]=nrm.y;n[k*3+2]=nrm.z;l[k*2]=D[o];l[k*2+1]=Math.min(40,Math.abs(D[o]));mn=Math.min(mn,y);mx=Math.max(mx,y)};
       const i0=ci*C,j0=cj*C;for(let j=0;j<R;j++)for(let i=0;i<R;i++)put(j*R+i,i0+i,j0+j,0);
       const sk=R*R;for(let k=0;k<R;k++){put(sk+k,i0+k,j0,3);put(sk+R+k,i0+k,j0+C,3);put(sk+2*R+k,i0,j0+k,3);put(sk+3*R+k,i0+C,j0+k,3)}
@@ -189,7 +197,7 @@ export class World{
       const A=220,B=46,p=[],n=[],l=[],I=[],v=new T.Vector3();for(let b=0;b<=B;b++)for(let a=0;a<=A;a++){const r=196*Math.pow(1500/196,b/B),t=a/A*Math.PI*2,x=Math.cos(t)*r,z=Math.sin(t)*r,ins=Math.max(Math.abs(x),Math.abs(z))<HALF-1;
         const h=this.base(x,z);p.push(x,h-(ins?6:0),z);const e=Math.max(1.5,r*.012);v.set(this.base(x-e,z)-this.base(x+e,z),2*e,this.base(x,z-e)-this.base(x,z+e)).normalize();n.push(v.x,v.y,v.z);l.push(99,40);
         if(b<B&&a<A){const o=b*(A+1)+a;I.push(o,o+1,o+A+1,o+1,o+A+2,o+A+1)}}
-      const G=new T.BufferGeometry();G.setAttribute('position',new T.Float32BufferAttribute(p,3));G.setAttribute('normal',new T.Float32BufferAttribute(n,3));G.setAttribute('lat',new T.Float32BufferAttribute(l,2));G.setIndex(I);const o=new T.Mesh(G,mat);this.scene.add(o)}
+      const G=new T.BufferGeometry();G.setAttribute('position',new T.Float32BufferAttribute(p,3));G.setAttribute('normal',new T.Float32BufferAttribute(n,3));G.setAttribute('lat',new T.Float32BufferAttribute(l,2));G.setIndex(I);const o=this.anel=new T.Mesh(G,mat);this.scene.add(o)}
   }
 
   // ── Carros velhos para amassar ─────────────────────────────
@@ -238,7 +246,9 @@ export class World{
       L.instanceColor=new T.InstancedBufferAttribute(new Float32Array(maxNear*3).fill(1),3);this.kinds.push({k,m,B,L})}
     // posições
     this.trees=[];let tries=0;const total=def.trees.n*3,cum=def.trees.w.map((s=>v=>s+=v)(0));
-    while(this.trees.length<total&&tries++<total*14){const near=this.trees.length<def.trees.n,r=near?0:215+rand()*330,a=rand()*6.283,x=near?(rand()-.5)*392:Math.cos(a)*r,z=near?(rand()-.5)*392:Math.sin(a)*r;
+    // na cidade as árvores ficam na calçada e nas praças (posições vindas de cidade.js)
+    if(this.locais){for(const[x,z]of this.locais){const ki=rand()<cum[0]?0:1,s=.20+rand()*.07,g=.8+rand()*.35;this.trees.push({x,z,y:0,ki,s,c:new T.Color(g,g,g*.88),M:new T.Matrix4().compose(new T.Vector3(x,.1,z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),rand()*6.283),new T.Vector3(s,s,s))})}}
+    else while(this.trees.length<total&&tries++<total*14){const near=this.trees.length<def.trees.n,r=near?0:215+rand()*330,a=rand()*6.283,x=near?(rand()-.5)*392:Math.cos(a)*r,z=near?(rand()-.5)*392:Math.sin(a)*r;
       if(!this.free(x,z,7+rand()*9))continue;if(this.noise.fbm(x*.02+50,z*.02,2)<-.12+(near?0:-.1))continue;const y=near&&Math.max(Math.abs(x),Math.abs(z))<HALF?this.h(x,z):this.base(x,z);
       const e=2,sl=Math.hypot(this.base(x+e,z)-this.base(x-e,z),this.base(x,z+e)-this.base(x,z-e))/(2*e);if(sl>.95)continue;
       const u=rand()*cum.at(-1),ki=cum.findIndex(c=>u<=c),K=this.kinds[ki],s=(.21+rand()*.14)*(K.m.lt==='pine'?1.05:.85),g=.72+rand()*.45;
@@ -253,6 +263,7 @@ export class World{
   updateTrees(cam,force){
     if(!this.trees||(!force&&(this.treeT-=1)>0))return;this.treeT=8;const F=this.q.treeDist,n=this.kinds.map(()=>0),f=cam.getWorldDirection(new T.Vector3()),m=new T.Matrix4(),e=new T.Matrix4();let k=0;
     for(const t of this.trees)t.d=(t.x-cam.position.x)**2+(t.z-cam.position.z)**2;
+    this.trees.sort((a,b)=>a.d-b.d); // as mais próximas ganham o modelo completo
     for(const t of this.trees){const d=Math.sqrt(t.d),dot=(t.x-cam.position.x)*f.x+(t.z-cam.position.z)*f.z;if(d>32&&dot<d*.2)continue;const K=this.kinds[t.ki];
       if(d<F&&n[t.ki]<this.q.trees){const i=n[t.ki]++;K.B.setMatrixAt(i,t.M);K.L.setMatrixAt(i,t.M);K.L.setColorAt(i,t.c)}
       else{e.makeScale(K.m.hw,K.m.h,K.m.hw);m.multiplyMatrices(t.M,e);this.imp.setMatrixAt(k,m);this.imp.setColorAt(k,t.c);this.impCol.setX(k,K.k);k++}}
@@ -343,7 +354,7 @@ export class World{
     g.position.set(p.x,p.y,p.z);g.rotation.y=Math.atan2(-p.tz,p.tx);scene.add(g);for(const s of[-1,1])this.solids.push({x:p.x-p.tz*s*w,z:p.z+p.tx*s*w,r:.6,y:p.y,h:H});
     // linha quadriculada
     const ln=canvasTex(512,64,(x)=>{for(let i=0;i<32;i++)for(let j=0;j<4;j++){x.fillStyle=(i+j)%2?'rgba(240,240,235,.9)':'rgba(15,15,18,.85)';x.fillRect(i*16,j*16,16,16)}});
-    const lg=new T.PlaneGeometry(1.6,2*hw-.6,2,24);lg.rotateX(-Math.PI/2);lg.rotateY(g.rotation.y);const lp=lg.attributes.position;for(let i=0;i<lp.count;i++){const X=lp.getX(i)+p.x,Z=lp.getZ(i)+p.z;lp.setXYZ(i,X,this.h(X,Z)+.045,Z)}ln.rotation=Math.PI/2;ln.center.set(.5,.5);
+    const lg=new T.PlaneGeometry(1.6,2*hw-.6,2,24);lg.rotateX(-Math.PI/2);lg.rotateY(g.rotation.y);const lp=lg.attributes.position;for(let i=0;i<lp.count;i++){const X=lp.getX(i)+p.x,Z=lp.getZ(i)+p.z;lp.setXYZ(i,X,this.h(X,Z)+(this.def.cidade?.075:.045),Z)}ln.rotation=Math.PI/2;ln.center.set(.5,.5);
     const lm=new T.Mesh(lg,new T.MeshStandardMaterial({map:ln,transparent:true,roughness:.9,polygonOffset:true,polygonOffsetFactor:-2,depthWrite:false}));lm.receiveShadow=true;scene.add(lm);
     // setas nas curvas fortes e pilhas de pneus
     const ar=canvasTex(256,256,(x)=>{x.fillStyle='#f0b400';x.fillRect(0,0,256,256);x.fillStyle='#101114';for(const o of[0,100]){x.beginPath();x.moveTo(40+o,30);x.lineTo(90+o,30);x.lineTo(140+o,128);x.lineTo(90+o,226);x.lineTo(40+o,226);x.lineTo(90+o,128);x.fill()}});
@@ -359,7 +370,7 @@ export class World{
     const ct=canvasTex(64,64,x=>{x.fillStyle='#ee4a12';x.fillRect(0,0,64,64);x.fillStyle='#f4f4f0';x.fillRect(0,18,64,12)}),wd=canvasTex(128,128,(x)=>{const r=rng(2);for(let i=0;i<4;i++){x.fillStyle=['#a8774a','#96683e','#b08456','#9c7045'][i];x.fillRect(0,i*32,128,31);for(let k=0;k<26;k++){x.fillStyle=`rgba(60,35,15,${r()*.25})`;x.fillRect(r()*128,i*32+r()*30,10+r()*60,1)}}x.strokeStyle='#6d4826';x.lineWidth=14;x.strokeRect(7,7,114,114);x.beginPath();x.moveTo(10,10);x.lineTo(118,118);x.stroke()});
     const K=[{g:cone,m:new T.MeshStandardMaterial({map:ct,roughness:.6}),r:.3},{g:new T.BoxGeometry(1.15,1.15,1.15),m:new T.MeshStandardMaterial({map:wd,roughness:.85}),r:.575}],list=[[],[]];
     const add=(k,x,z,up=0)=>list[k].push({k,x0:x,z0:z,up,p:new T.Vector3(),v:new T.Vector3(),q:new T.Quaternion(),w:new T.Vector3(),on:false});
-    for(let i=20;i<M-10;i+=9){const p=S[i];if(Math.abs(p.k)>.014)for(const s of[-1,1])add(0,p.x-p.tz*s*(hw-.2),p.z+p.tx*s*(hw-.2))}
+    for(let i=20;i<M-10;i+=9){const p=S[i];if(Math.abs(p.k)>.014)for(const s of[-1,1]){const d=hw-(this.def.cidade?.9:.2);add(0,p.x-p.tz*s*d,p.z+p.tx*s*d)}}
     for(let c=0;c<(this.def.arena?5:9);c++){const i=(M*(c+.45)/(this.def.arena?5:9)|0)%M,p=S[i];if(this.featAt(i*this.ds)>.05)continue;const s=rand()<.5?-1:1,d=hw*.62,x=p.x-p.tz*s*d,z=p.z+p.tx*s*d;for(let a=0;a<3;a++)add(1,x+p.tx*(a-1)*1.2,z+p.tz*(a-1)*1.2,0);for(let a=0;a<2;a++)add(1,x+p.tx*(a-.5)*1.2,z+p.tz*(a-.5)*1.2,1);add(1,x,z,2)}
     this.propM=K.map((k,i)=>{const I=new T.InstancedMesh(k.g,k.m,Math.max(1,list[i].length));I.count=list[i].length;I.castShadow=I.receiveShadow=true;I.frustumCulled=false;scene.add(I);return I});this.propR=K.map(k=>k.r);this.propL=list;this.resetProps();
   }
@@ -375,7 +386,7 @@ export class World{
     for(const c of this.chunks){const d=Math.max(0,Math.hypot(c.cx-cam.position.x,c.cz-cam.position.z)-18)*this.q.lod,l=d<48?0:d<110?1:2;if(c.l!==l){c.l=l;c.geometry.setIndex(this.lod[l])}}
     this.updateTrees(cam);if(this.grassU){const f=cam.getWorldDirection(new T.Vector3());f.y=0;f.normalize();this.grassU.gC.value.copy(cam.position).addScaledVector(f,24)}
     this.terrU.tr.value.forEach((v,i)=>{const t=trucks[i];if(t){const g=t.p.y-this.h(t.p.x,t.p.z);v.set(t.p.x,t.p.z,1-smooth(1.6,4,g),0)}else v.set(0,0,0,0)})}
-  dispose(){const done=new Set();this.scene.traverse(o=>{for(const m of[].concat(o.material||[])){if(done.has(m))continue;done.add(m);for(const k in m)if(m[k]?.isCanvasTexture)m[k].dispose();for(const k in m.uniforms||{})if(m.uniforms[k].value?.isCanvasTexture)m.uniforms[k].value.dispose();m.dispose()}});this.grassU?.gH.value.dispose();disposeTree(this.scene);this.envRT.dispose();this.sun.shadow.map?.dispose()}
+  dispose(){const done=new Set();this.scene.traverse(o=>{for(const m of[].concat(o.material||[])){if(done.has(m))continue;done.add(m);for(const k in m)if(m[k]?.isCanvasTexture)m[k].dispose();for(const k in m.uniforms||{})if(m.uniforms[k].value?.isCanvasTexture)m.uniforms[k].value.dispose();m.dispose()}});this.grassU?.gH.value.dispose();disposeTree(this.scene);this.envRT.dispose();this.ceuRT?.dispose();this.espelho?.rt.dispose();this.procT?.forEach(t=>t.dispose());this.sun.shadow.map?.dispose()}
 }
 
 function nonIdx(g){const n=g.toNonIndexed();n.computeVertexNormals();return n}
